@@ -9,6 +9,40 @@
 //   - src/scene.js  : renderGraph(container, graph, themeName)
 //   - index.html    : applyTheme(name) -> sets CSS vars on :root, then re-renders
 
+export const EDGE_STYLE_DEFAULTS = {
+    width: 1,
+    longEdgeFactor: 0.55,
+    segments: 6,
+    roughness: 0.75,
+    metalness: 0.2,
+    emissive: 0x000000,
+    emissiveIntensity: 0,
+    tint: null,
+    tintMix: 0,
+    hiddenOpacity: 0.1,
+    dashColor: 0xff8c42,
+    dashSize: 4,
+    gapSize: 3,
+    dashOpacity: 0.7,
+    similarColor: 0x8b93a7,
+    similarDashSize: 2,
+    similarGapSize: 2,
+    similarOpacity: 0.4,
+};
+
+const EDGE_PRESETS = {
+    satin: { width: 1.0, segments: 6, roughness: 0.55, metalness: 0.16 },
+    polished: { width: 1.05, segments: 8, roughness: 0.32, metalness: 0.34 },
+    matte: { width: 1.08, segments: 5, roughness: 0.92, metalness: 0.03 },
+    wire: { width: 0.72, segments: 4, roughness: 0.66, metalness: 0.12 },
+    glow: { width: 0.88, segments: 8, roughness: 0.38, metalness: 0.06, emissiveIntensity: 0.24 },
+    ink: { width: 1.14, segments: 5, roughness: 0.96, metalness: 0.0 },
+};
+
+export function edgeStyleOf(theme) {
+    return { ...EDGE_STYLE_DEFAULTS, ...(theme?.edge || {}) };
+}
+
 export const THEMES = {
     midnight: {
         label: 'Midnight (dark)',
@@ -22,6 +56,7 @@ export const THEMES = {
         axis: 0x2a3350,
         selection: 0xffffff,
         edgeOpacity: 0.9,
+        edge: { ...EDGE_PRESETS.satin, tintMix: 0 },
         lights: { ambient: [0xffffff, 0.5], key: [0xffffff, 1.2], fill: [0x88aaff, 0.55], rim: [0xff9a5c, 0.9] },
         ui: {
             bg: '#0b0b10', panel: '#16171c', border: '#2a2c36', text: '#e0e0e0',
@@ -45,6 +80,7 @@ export const THEMES = {
         axis: 0x33425c,
         selection: 0xffffff,
         edgeOpacity: 0.95,
+        edge: { ...EDGE_PRESETS.polished, dashColor: 0xffa14f, similarColor: 0x93a2ba },
         lights: { ambient: [0xffffff, 0.55], key: [0xffffff, 1.15], fill: [0x9ecbff, 0.6], rim: [0xffb37a, 0.8] },
         ui: {
             bg: '#141a24', panel: '#1c2534', border: '#2e3a4d', text: '#e6ecf5',
@@ -68,6 +104,7 @@ export const THEMES = {
         axis: 0x1f3a4d,
         selection: 0xffffff,
         edgeOpacity: 1.0,
+        edge: { ...EDGE_PRESETS.glow, emissive: 0x00b8d9, dashColor: 0xff9f1c, dashSize: 3, gapSize: 2, similarColor: 0x8fa3c8 },
         lights: { ambient: [0xffffff, 0.6], key: [0xffffff, 1.35], fill: [0x66e0ff, 0.7], rim: [0xff4fd8, 1.1] },
         ui: {
             bg: '#06060a', panel: '#0f1018', border: '#252a3d', text: '#e8f6ff',
@@ -91,6 +128,7 @@ export const THEMES = {
         axis: 0x3b4261,
         selection: 0xffffff,
         edgeOpacity: 0.9,
+        edge: { ...EDGE_PRESETS.satin, width: 0.92, emissive: 0x514a9e, emissiveIntensity: 0.12, dashColor: 0xff9e64, similarColor: 0x565f89 },
         lights: { ambient: [0xffffff, 0.55], key: [0xffffff, 1.15], fill: [0x7aa2f7, 0.5], rim: [0xbb9af7, 0.85] },
         ui: {
             bg: '#1a1b26', panel: '#1f2335', border: '#292e42', text: '#c0caf5',
@@ -114,6 +152,7 @@ export const THEMES = {
         axis: 0x44475a,
         selection: 0xffffff,
         edgeOpacity: 0.9,
+        edge: { ...EDGE_PRESETS.polished, width: 0.98, emissive: 0x7f4fbf, emissiveIntensity: 0.1, dashColor: 0xffb86c, similarColor: 0x6272a4 },
         lights: { ambient: [0xffffff, 0.5], key: [0xffffff, 1.2], fill: [0x8be9fd, 0.55], rim: [0xbd93f9, 0.9] },
         ui: {
             bg: '#282a36', panel: '#21222c', border: '#44475a', text: '#f8f8f2',
@@ -137,6 +176,7 @@ export const THEMES = {
         axis: 0x4c566a,
         selection: 0xeceff4,
         edgeOpacity: 0.9,
+        edge: { ...EDGE_PRESETS.matte, width: 0.9, dashColor: 0xebcb8b, dashSize: 3, gapSize: 3, similarColor: 0x7b88a1 },
         lights: { ambient: [0xd8dee9, 0.55], key: [0xffffff, 1.1], fill: [0x88c0d0, 0.5], rim: [0x5e81ac, 0.85] },
         ui: {
             bg: '#2e3440', panel: '#3b4252', border: '#434c5e', text: '#d8dee9',
@@ -160,6 +200,7 @@ export const THEMES = {
         axis: 0x45475a,
         selection: 0xffffff,
         edgeOpacity: 0.9,
+        edge: { ...EDGE_PRESETS.satin, width: 1.02, roughness: 0.44, dashColor: 0xfab387, similarColor: 0x6c7086 },
         lights: { ambient: [0xcdd6f4, 0.55], key: [0xffffff, 1.15], fill: [0x89b4fa, 0.5], rim: [0xcba6f7, 0.9] },
         ui: {
             bg: '#1e1e2e', panel: '#181825', border: '#313244', text: '#cdd6f4',
@@ -183,6 +224,7 @@ export const THEMES = {
         axis: 0x504945,
         selection: 0xfbf1c7,
         edgeOpacity: 0.9,
+        edge: { ...EDGE_PRESETS.matte, width: 1.18, dashColor: 0xfe8019, dashSize: 5, gapSize: 3, similarColor: 0x928374 },
         lights: { ambient: [0xebdbb2, 0.5], key: [0xffffff, 1.15], fill: [0x83a598, 0.5], rim: [0xfe8019, 0.85] },
         ui: {
             bg: '#282828', panel: '#32302f', border: '#3c3836', text: '#ebdbb2',
@@ -206,6 +248,7 @@ export const THEMES = {
         axis: 0x1d3a55,
         selection: 0xffffff,
         edgeOpacity: 0.9,
+        edge: { ...EDGE_PRESETS.wire, width: 0.78, roughness: 0.28, metalness: 0.24, emissive: 0x146a8f, emissiveIntensity: 0.1, dashColor: 0xffa04d, similarColor: 0x5d7a99 },
         lights: { ambient: [0xd6ecff, 0.5], key: [0xffffff, 1.2], fill: [0x4fc3f7, 0.55], rim: [0x35d0a0, 0.8] },
         ui: {
             bg: '#0b1622', panel: '#101f30', border: '#1d3a55', text: '#d6ecff',
@@ -229,6 +272,7 @@ export const THEMES = {
         axis: 0x14471f,
         selection: 0xeaffe0,
         edgeOpacity: 0.95,
+        edge: { ...EDGE_PRESETS.glow, width: 0.7, segments: 4, emissive: 0x22c55e, emissiveIntensity: 0.34, dashColor: 0x76ff03, dashSize: 2, gapSize: 2, similarColor: 0x3d7a4d },
         lights: { ambient: [0xaaffcc, 0.45], key: [0xffffff, 1.15], fill: [0x39ff6a, 0.5], rim: [0x00e676, 0.9] },
         ui: {
             bg: '#020a02', panel: '#061206', border: '#12401c', text: '#b8ffd0',
@@ -252,6 +296,7 @@ export const THEMES = {
         axis: 0x33333d,
         selection: 0xffffff,
         edgeOpacity: 0.85,
+        edge: { width: 1.0, segments: 4, roughness: 0.7, metalness: 0.36, tint: 0x8a8a92, tintMix: 0.28, dashColor: 0xffc66d, similarColor: 0x77777f },
         lights: { ambient: [0xffffff, 0.6], key: [0xffffff, 1.2], fill: [0xcccccc, 0.4], rim: [0xffc66d, 0.7] },
         ui: {
             bg: '#101014', panel: '#17171c', border: '#26262e', text: '#d8d8dc',
@@ -279,6 +324,7 @@ export const THEMES = {
         axis: 0x9aa7bd,
         selection: 0x0b3d91,
         edgeOpacity: 1.0,
+        edge: { ...EDGE_PRESETS.satin, width: 0.96, roughness: 0.5, metalness: 0.08, dashColor: 0xd2691e, similarColor: 0x5b6779 },
         lights: { ambient: [0xffffff, 0.95], key: [0xffffff, 0.95], fill: [0xbfd4ff, 0.45], rim: [0xffd0a0, 0.45] },
         ui: {
             bg: '#eef2f8', panel: '#ffffff', border: '#c7d0df', text: '#1a2230',
@@ -302,6 +348,7 @@ export const THEMES = {
         axis: 0xa89e88,
         selection: 0x6b3f00,
         edgeOpacity: 1.0,
+        edge: { ...EDGE_PRESETS.ink, tint: 0x3b2f22, tintMix: 0.24, dashColor: 0x8a6100, dashSize: 5, gapSize: 3, similarColor: 0x6d6353 },
         lights: { ambient: [0xfff6e8, 1.0], key: [0xffffff, 0.9], fill: [0xd8c9b0, 0.4], rim: [0xe8b98a, 0.45] },
         ui: {
             bg: '#f6f1e7', panel: '#fffaf0', border: '#d3c8b4', text: '#2b2418',
@@ -325,6 +372,7 @@ export const THEMES = {
         axis: 0xb9b09a,
         selection: 0x073642,
         edgeOpacity: 1.0,
+        edge: { ...EDGE_PRESETS.satin, width: 1.04, roughness: 0.62, metalness: 0.04, tint: 0x586e75, tintMix: 0.12, dashColor: 0xcb4b16, similarColor: 0x657b83 },
         lights: { ambient: [0xfffdf3, 1.0], key: [0xffffff, 0.9], fill: [0xdfd6bd, 0.4], rim: [0xe0b98a, 0.45] },
         ui: {
             bg: '#fdf6e3', panel: '#fffbf0', border: '#ded8c3', text: '#073642',
@@ -335,9 +383,104 @@ export const THEMES = {
             err: '#dc322f', busy: '#b58900',
         },
     },
+    frost: {
+        label: 'Frost (light)',
+        dark: false,
+        background: 0xf1f7fb,
+        fog: [1.1, 3.2],
+        fogColor: 0x687d91,
+        palette: [0x2374c6, 0x18805d, 0xc56d18, 0xb83b52, 0x7251a8, 0x9b7a06],
+        recede: 0x526575,
+        recedeAmount: 0.45,
+        axis: 0xa3b5c7,
+        selection: 0x164d7a,
+        edgeOpacity: 0.9,
+        edge: { width: 0.72, segments: 6, roughness: 0.2, metalness: 0.12, emissive: 0x9fd8ff, emissiveIntensity: 0.13, tint: 0x386a8f, tintMix: 0.12, dashColor: 0xc56d18, dashSize: 3, gapSize: 2, similarColor: 0x687d91 },
+        lights: { ambient: [0xffffff, 1.0], key: [0xffffff, 0.9], fill: [0xcfe8ff, 0.5], rim: [0xa9d8ff, 0.48] },
+        ui: {
+            bg: '#f1f7fb', panel: '#ffffff', border: '#c5d5e2', text: '#17293a',
+            muted: '#5f7285', accent: '#2374c6', input: '#f8fbfd',
+            btn: '#2374c6', btnBorder: '#195a9c', btnText: '#ffffff',
+            overlay: '#ffffffcc', tooltipBg: '#17293af2', tooltipText: '#ffffff',
+            diffAdd: '#18805d', diffDel: '#b83b52', diffHunk: '#2374c6',
+            err: '#b83b52', busy: '#9b7a06',
+        },
+    },
+
+    blush: {
+        label: 'Blush (light)',
+        dark: false,
+        background: 0xfbeef2,
+        fog: [1.1, 3.2],
+        fogColor: 0x8a6873,
+        palette: [0x1f62b7, 0x2c7a55, 0xb85b13, 0xa92f4d, 0x79459f, 0x8f6500],
+        recede: 0x66505a,
+        recedeAmount: 0.45,
+        axis: 0xc0a4ae,
+        selection: 0x7a1f3c,
+        edgeOpacity: 0.95,
+        edge: { width: 1.16, segments: 7, roughness: 0.84, metalness: 0.02, tint: 0x5b3442, tintMix: 0.16, dashColor: 0xa92f4d, dashSize: 4, gapSize: 2, similarColor: 0x8a6873 },
+        lights: { ambient: [0xfff7fa, 1.0], key: [0xffffff, 0.88], fill: [0xf3d2dc, 0.45], rim: [0xe9a8bb, 0.42] },
+        ui: {
+            bg: '#fbeef2', panel: '#fff8fa', border: '#dfc2cc', text: '#36202a',
+            muted: '#7f6470', accent: '#a92f4d', input: '#fffbfd',
+            btn: '#a92f4d', btnBorder: '#84243a', btnText: '#fff8fa',
+            overlay: '#fff8facc', tooltipBg: '#36202af2', tooltipText: '#fff8fa',
+            diffAdd: '#2c7a55', diffDel: '#a92f4d', diffHunk: '#1f62b7',
+            err: '#a92f4d', busy: '#8f6500',
+        },
+    },
+
+    mint: {
+        label: 'Mint (light)',
+        dark: false,
+        background: 0xeff8f1,
+        fog: [1.1, 3.2],
+        fogColor: 0x607b69,
+        palette: [0x1468aa, 0x157347, 0xb55d10, 0xa73535, 0x67479c, 0x8a6b00],
+        recede: 0x4f6256,
+        recedeAmount: 0.45,
+        axis: 0x9db7a5,
+        selection: 0x0b4d34,
+        edgeOpacity: 1.0,
+        edge: { width: 0.84, segments: 4, roughness: 0.58, metalness: 0.1, tint: 0x214d3b, tintMix: 0.14, dashColor: 0xb55d10, dashSize: 3, gapSize: 3, similarColor: 0x607b69 },
+        lights: { ambient: [0xf7fff9, 1.0], key: [0xffffff, 0.92], fill: [0xcdeed7, 0.48], rim: [0x9bd7b1, 0.44] },
+        ui: {
+            bg: '#eff8f1', panel: '#fbfffc', border: '#bfd8c5', text: '#162b20',
+            muted: '#5d7465', accent: '#157347', input: '#f8fbf8',
+            btn: '#157347', btnBorder: '#0f5a36', btnText: '#fbfffc',
+            overlay: '#fbfffccc', tooltipBg: '#162b20f2', tooltipText: '#fbfffc',
+            diffAdd: '#157347', diffDel: '#a73535', diffHunk: '#1468aa',
+            err: '#a73535', busy: '#8a6b00',
+        },
+    },
+
+    lavender: {
+        label: 'Lavender (light)',
+        dark: false,
+        background: 0xf4f1fb,
+        fog: [1.1, 3.2],
+        fogColor: 0x746a8e,
+        palette: [0x315faa, 0x39754b, 0xb65d16, 0xa93656, 0x6844a3, 0x8a6800],
+        recede: 0x5b5270,
+        recedeAmount: 0.45,
+        axis: 0xb0a7c8,
+        selection: 0x452c78,
+        edgeOpacity: 0.95,
+        edge: { width: 0.98, segments: 8, roughness: 0.36, metalness: 0.18, emissive: 0x8f76d8, emissiveIntensity: 0.08, tint: 0x4b3a75, tintMix: 0.1, dashColor: 0xb65d16, dashSize: 4, gapSize: 2, similarColor: 0x746a8e },
+        lights: { ambient: [0xfbf8ff, 1.0], key: [0xffffff, 0.9], fill: [0xdcd2f5, 0.48], rim: [0xb79ce8, 0.46] },
+        ui: {
+            bg: '#f4f1fb', panel: '#fbf9ff', border: '#cfc6e2', text: '#2a2340',
+            muted: '#6e6588', accent: '#6844a3', input: '#fbfaff',
+            btn: '#6844a3', btnBorder: '#523581', btnText: '#fbf9ff',
+            overlay: '#fbf9ffcc', tooltipBg: '#2a2340f2', tooltipText: '#fbf9ff',
+            diffAdd: '#39754b', diffDel: '#a93656', diffHunk: '#315faa',
+            err: '#a93656', busy: '#8a6800',
+        },
+    },
 };
 
-export const DEFAULT_THEME = 'neon';
+export const DEFAULT_THEME = 'daylight';
 
 /** Resolve a theme by name, falling back to the default. */
 export function getTheme(name) {

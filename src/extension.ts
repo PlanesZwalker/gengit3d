@@ -14,7 +14,7 @@ import * as path from 'node:path';
 import { buildGraph } from './gitlog.js';
 import { layoutGraphForView } from './layout3d.js';
 import { buildSimilarEdges } from './similar-commits.js';
-import { THEMES, DEFAULT_THEME } from './themes.js';
+import { THEMES, DEFAULT_THEME, getTheme } from './themes.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -22,7 +22,7 @@ function getConfig() {
     const cfg = vscode.workspace.getConfiguration('gengit3d');
     return {
         defaultView: cfg.get<string>('defaultView', 'topological'),
-        defaultTheme: cfg.get<string>('defaultTheme', 'neon'),
+        defaultTheme: cfg.get<string>('defaultTheme', DEFAULT_THEME),
         maxCommits: cfg.get<number>('maxCommits', 5000),
         autoRotate: cfg.get<boolean>('autoRotate', false),
         edgeOpacity: cfg.get<number | null>('edgeOpacity', null),
@@ -188,6 +188,8 @@ function getWebviewContent(
     ].join('; ');
 
     const themeNames = Object.keys(THEMES);
+    const initialTheme = getTheme(config.defaultTheme);
+    const initialUi = initialTheme.ui;
     const viewNames = ['topological', 'chronological', 'author', 'radial', 'queue', 'real-branches'];
 
     // Sérialiser le graphe de façon sûre (échapper les </script>)
@@ -203,11 +205,12 @@ function getWebviewContent(
   <title>GenGit3D</title>
   <style>
     :root {
-      --bg: #0b0b10; --panel: #16171c; --border: #2a2c36; --text: #e0e0e0;
-      --muted: #8b93a7; --accent: #4f9dff; --input: #0d0e12;
-      --btn: #2a3550; --btn-border: #3a4a70; --btn-text: #dbe6ff;
-      --overlay: #000000aa; --err: #e05c75; --busy: #f2c14e;
-      --diff-add: #7ee787; --diff-del: #ff7b72; --diff-hunk: #79c0ff;
+      --bg: ${initialUi.bg}; --panel: ${initialUi.panel}; --border: ${initialUi.border}; --text: ${initialUi.text};
+      --muted: ${initialUi.muted}; --accent: ${initialUi.accent}; --input: ${initialUi.input};
+      --btn: ${initialUi.btn}; --btn-border: ${initialUi.btnBorder}; --btn-text: ${initialUi.btnText};
+      --overlay: ${initialUi.overlay}; --err: ${initialUi.err}; --busy: ${initialUi.busy};
+      --diff-add: ${initialUi.diffAdd}; --diff-del: ${initialUi.diffDel}; --diff-hunk: ${initialUi.diffHunk};
+      color-scheme: ${initialTheme.dark ? 'dark' : 'light'};
     }
     html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; overflow: hidden; }
     #app { position: fixed; inset: 0; }
@@ -244,7 +247,7 @@ function getWebviewContent(
     #gengit3d-scrub button { height: 24px; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0 10px; font: 12px monospace; cursor: pointer; }
     #gengit3d-scrub button:hover { border-color: var(--accent); background: var(--btn); }
     #gengit3d-scrub input[type="range"] { width: 220px; accent-color: var(--accent); cursor: pointer; }
-    #gengit3d-scrub input[type="date"] { background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 1px 4px; font: 11px monospace; color-scheme: dark; width: 112px; }
+    #gengit3d-scrub input[type="date"] { background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 1px 4px; font: 11px monospace; width: 112px; }
     #gengit3d-scrub input[type="date"]:disabled { opacity: 0.4; }
     #gengit3d-scrub .scrub-opt { display: flex; align-items: center; gap: 3px; font: 11px monospace; color: var(--muted); cursor: pointer; }
     #gengit3d-scrub .scrub-opt input { margin: 0; accent-color: var(--accent); cursor: pointer; }

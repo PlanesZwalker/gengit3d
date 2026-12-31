@@ -20,7 +20,7 @@ import { HorizontalTiltShiftShader } from 'three/examples/jsm/shaders/Horizontal
 import { VerticalTiltShiftShader } from 'three/examples/jsm/shaders/VerticalTiltShiftShader.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { ConvolutionShader } from 'three/examples/jsm/shaders/ConvolutionShader.js';
-import { getTheme } from './themes.js';
+import { getTheme, edgeStyleOf } from './themes.js';
 import { assignBranchColors } from './branch-colors.js';
 
 /**
@@ -34,6 +34,7 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
     if (typeof opts === 'string') opts = { themeName: opts };
     opts = opts || {};
     let theme = getTheme(opts.themeName);
+    const edgeLook = () => edgeStyleOf(theme);
     const showTimeline = opts.timeline !== false;
     const onSelect = typeof opts.onSelect === 'function' ? opts.onSelect : null;
 
@@ -258,7 +259,8 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
     // épaisseur de l'arête entrante. Log-scalé et borné — un énorme merge
     // ne doit pas écraser le graphe.
     const churnScale = (n: any) => 1 + Math.min(1.0, Math.log1p(n.churn || 0) / Math.log1p(2500));
-    const edgeW = (n: any) => 0.6 + 0.7 * Math.min(1, Math.log1p(n.churn || 0) / Math.log1p(3000));
+    const edgeW = (n: any) =>
+        (0.6 + 0.7 * Math.min(1, Math.log1p(n.churn || 0) / Math.log1p(3000))) * edgeLook().width;
 
     // white per-vertex colour
     const whiteAttr = (geo: any) =>
@@ -276,21 +278,42 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
     const mid = new THREE.Vector3();
     const q = new THREE.Quaternion();
     const m = new THREE.Matrix4();
-    const edgeGeo = whiteAttr(new THREE.CylinderGeometry(0.5, 0.5, 1, graph.nodes.length > 20000 ? 4 : 6, 1, true));
+    const initialEdgeLook = edgeLook();
+    const baseEdgeSegments = graph.nodes.length > 20000 ? 4 : 6;
+    const edgeSegmentsOf = () => {
+        const requested = Math.round(edgeLook().segments || baseEdgeSegments);
+        const cap = graph.nodes.length > 20000 ? 4 : 8;
+        return Math.max(3, Math.min(cap, requested));
+    };
+    const makeEdgeGeo = (segments: number) =>
+        whiteAttr(new THREE.CylinderGeometry(0.5, 0.5, 1, segments, 1, true));
+    let edgeSegments = edgeSegmentsOf();
+    let edgeGeo = makeEdgeGeo(edgeSegments);
     const edgeMatVisible = new THREE.MeshStandardMaterial({
-        roughness: 0.75,
-        metalness: 0.2,
+        roughness: initialEdgeLook.roughness,
+        metalness: initialEdgeLook.metalness,
+        emissive: initialEdgeLook.emissive,
+        emissiveIntensity: initialEdgeLook.emissiveIntensity,
         vertexColors: true,
         transparent: true,
         opacity: theme.edgeOpacity,
     });
     const edgeMatHidden = new THREE.MeshStandardMaterial({
-        roughness: 0.75,
-        metalness: 0.2,
+        roughness: initialEdgeLook.roughness,
+        metalness: initialEdgeLook.metalness,
+        emissive: initialEdgeLook.emissive,
+        emissiveIntensity: initialEdgeLook.emissiveIntensity,
         vertexColors: true,
         transparent: true,
-        opacity: 0.1,
+        opacity: initialEdgeLook.hiddenOpacity,
     });
+    const edgeTint = new THREE.Color(initialEdgeLook.tint ?? 0xffffff);
+    const edgeColorTmp = new THREE.Color();
+    const themedEdgeColor = (c: any) => {
+        const look = edgeLook();
+        if (!look.tint || !look.tintMix) return c;
+        return edgeColorTmp.copy(c).lerp(edgeTint, look.tintMix);
+    };
     // Opacité des liens — pilotée par le slider UI, persiste entre les thèmes.
     let edgeOpacity = theme.edgeOpacity;
     // Taille des sphères de commit — multiplicateur du rayon de base (1.6).
@@ -437,10 +460,10 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
         const len = dir.length() || 0.001;
         mid.addVectors(a, b).multiplyScalar(0.5);
         q.setFromUnitVectors(up, dir.clone().normalize());
-        const w = edgeW(s) * (len > LONG_EDGE ? 0.55 : 1);
+        const w = edgeW(s) * (len > LONG_EDGE ? edgeLook().longEdgeFactor : 1);
         m.compose(mid, q, new THREE.Vector3(w, len, w));
         edgesVisible.setMatrixAt(ei, m);
-        edgesVisible.setColorAt(ei, nodeColorOf(s));
+        edgesVisible.setColorAt(ei, themedEdgeColor(nodeColorOf(s)));
         ei++;
     }
     edgesVisible.count = ei;
@@ -449,6 +472,17 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
     edgesVisible.instanceColor.needsUpdate = true;
     edgeGroup.add(edgesVisible);
     edgeGroup.add(edgesHidden);
+
+    const syncEdgeGeometry = () => {
+        const next = edgeSegmentsOf();
+        if (next === edgeSegments) return;
+        const old = edgeGeo;
+        edgeSegments = next;
+        edgeGeo = makeEdgeGeo(next);
+        edgesVisible.geometry = edgeGeo;
+        edgesHidden.geometry = edgeGeo;
+        old.dispose();
+    };
 
     // remplit un buffer de segments (x,y,z par paire) depuis les positions
     // COURANTES des nœuds — réutilisé par setSpacing pour reconstruire les
@@ -470,11 +504,11 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
     // ---- dashed edges ----
     const dashedGroup = new THREE.Group();
     const dashedMat = new THREE.LineDashedMaterial({
-        color: 0xff8c42,
-        dashSize: 4,
-        gapSize: 3,
+        color: initialEdgeLook.dashColor,
+        dashSize: initialEdgeLook.dashSize,
+        gapSize: initialEdgeLook.gapSize,
         transparent: true,
-        opacity: 0.7,
+        opacity: initialEdgeLook.dashOpacity * edgeOpacity,
     });
     let dashSeg: THREE.LineSegments | null = null;
     if (dashedEdges.length > 0) {
@@ -559,11 +593,11 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
     let simSeg: THREE.LineSegments | null = null;
     if (graph.similarEdges && graph.similarEdges.length > 0) {
         simMat = new THREE.LineDashedMaterial({
-            color: 0x8b93a7,
-            dashSize: 2,
-            gapSize: 2,
+            color: initialEdgeLook.similarColor,
+            dashSize: initialEdgeLook.similarDashSize,
+            gapSize: initialEdgeLook.similarGapSize,
             transparent: true,
-            opacity: 0.4,
+            opacity: initialEdgeLook.similarOpacity * edgeOpacity,
         });
         const geo = new THREE.BufferGeometry();
         const attr = new THREE.BufferAttribute(new Float32Array(graph.similarEdges.length * 6), 3);
@@ -588,9 +622,35 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
         }
     }
 
+    function applyEdgeLook() {
+        const look = edgeLook();
+        edgeMatVisible.roughness = look.roughness;
+        edgeMatVisible.metalness = look.metalness;
+        edgeMatVisible.emissive.set(look.emissive);
+        edgeMatVisible.emissiveIntensity = look.emissiveIntensity;
+        edgeMatHidden.roughness = look.roughness;
+        edgeMatHidden.metalness = look.metalness;
+        edgeMatHidden.emissive.set(look.emissive);
+        edgeMatHidden.emissiveIntensity = look.emissiveIntensity;
+        edgeMatHidden.opacity = look.hiddenOpacity;
+        edgeTint.set(look.tint ?? 0xffffff);
+        dashedMat.color.set(look.dashColor);
+        dashedMat.dashSize = look.dashSize;
+        dashedMat.gapSize = look.gapSize;
+        dashedMat.opacity = look.dashOpacity * edgeOpacity;
+        if (simMat) {
+            simMat.color.set(look.similarColor);
+            simMat.dashSize = look.similarDashSize;
+            simMat.gapSize = look.similarGapSize;
+            simMat.opacity = look.similarOpacity * edgeOpacity;
+        }
+        syncEdgeGeometry();
+    }
+
     // ---- timeline axis ----
     let axisMat: THREE.LineBasicMaterial | null = null;
     let axisGroup: THREE.Group | null = null;
+    const ringMats: THREE.LineBasicMaterial[] = [];
     if (showTimeline && graph.axis) {
         axisGroup = new THREE.Group();
         axisMat = new THREE.LineBasicMaterial({ color: theme.axis, transparent: true, opacity: 0.35 });
@@ -675,10 +735,12 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
                 .map((p) =>
                     horizontal ? new THREE.Vector3(pos, p.x, p.y) : new THREE.Vector3(p.x, pos, p.y)
                 );
+            const ringMat = new THREE.LineBasicMaterial({ color: theme.axis, transparent: true, opacity: 0.06 });
+            ringMats.push(ringMat);
             axisGroup.add(
                 new THREE.LineLoop(
                     new THREE.BufferGeometry().setFromPoints(pts),
-                    new THREE.LineBasicMaterial({ color: theme.axis, transparent: true, opacity: 0.06 })
+                    ringMat
                 )
             );
         }
@@ -690,6 +752,7 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
     // dans le cylindre. Les vues non cylindriques (radius ≈ 0) n'ont pas
     // de lanes : rien à tracer.
     const laneGroup = new THREE.Group();
+    const laneMats: { mat: THREE.LineBasicMaterial; branch: string }[] = [];
     {
         const acc = new Map<string, { a: number; r: number; c: number }>();
         let ly0 = Infinity, ly1 = -Infinity;
@@ -714,12 +777,9 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
                 new THREE.Vector3(px, ly0, pz),
                 new THREE.Vector3(px, ly1, pz),
             ]);
-            laneGroup.add(
-                new THREE.Line(
-                    g,
-                    new THREE.LineBasicMaterial({ color: colorOf(bid), transparent: true, opacity: 0.12 })
-                )
-            );
+            const laneMat = new THREE.LineBasicMaterial({ color: colorOf(bid), transparent: true, opacity: 0.12 });
+            laneMats.push({ mat: laneMat, branch: bid });
+            laneGroup.add(new THREE.Line(g, laneMat));
         }
     }
     scene.add(laneGroup);
@@ -1191,13 +1251,22 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
     // passe les deux ; une arête que si ses deux bouts le sont.
     let lastBranchSet: Set<string> | null = null;
     let lastAuthorSet: Set<string> | null = null;
+    let dateMin: number | null = null;
+    let dateMax: number | null = null;
     const NV = new THREE.Vector3();
     const IDQ = new THREE.Quaternion();
     const SCL = new THREE.Vector3();
     const ZERO = new THREE.Vector3(0, 0, 0);
+    const datePass = (n: any) => {
+        if (dateMin === null && dateMax === null) return true;
+        const t = Date.parse(n.date);
+        if (!Number.isFinite(t)) return true;
+        return (dateMin === null || t >= dateMin) && (dateMax === null || t <= dateMax);
+    };
     const nodeVisible = (n: any) =>
         (!lastBranchSet || lastBranchSet.has(n.branch)) &&
-        (!lastAuthorSet || lastAuthorSet.has(n.author));
+        (!lastAuthorSet || lastAuthorSet.has(n.author)) &&
+        datePass(n);
     // Zoom sémantique : de loin, seuls les "story beats" (merges, tips,
     // tags) restent visibles — le détail réapparaît en zoomant. Seuil
     // généreux + hystérésis : le cadrage initial n'active pas le mode,
@@ -1237,10 +1306,10 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
             lenCnt++;
             mid.addVectors(a, b).multiplyScalar(0.5);
             q.setFromUnitVectors(up, dir.clone().normalize());
-            const w = edgeW(s) * (len > LONG_EDGE ? 0.55 : 1);
+            const w = edgeW(s) * (len > LONG_EDGE ? edgeLook().longEdgeFactor : 1);
             m.compose(mid, q, new THREE.Vector3(w, len, w));
             edgesVisible.setMatrixAt(vi, m);
-            edgesVisible.setColorAt(vi, nodeColorOf(s));
+            edgesVisible.setColorAt(vi, themedEdgeColor(nodeColorOf(s)));
             vi++;
         }
         edgesHidden.count = 0;
@@ -1553,7 +1622,7 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
             theme = getTheme(name);
             scene.background = new THREE.Color(theme.background);
             const fogCol = theme.fogColor ?? theme.background;
-            scene.fog = new THREE.Fog(fogCol, maxDim * theme.fog[0], maxDim * theme.fog[1]);
+            scene.fog = new THREE.Fog(fogCol, spacingBaseDim * theme.fog[0] * spacing, spacingBaseDim * theme.fog[1] * spacing);
             ambient.color.set(theme.lights.ambient[0]);
             ambient.intensity = theme.lights.ambient[1];
             key.color.set(theme.lights.key[0]);
@@ -1562,8 +1631,11 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
             fill.intensity = theme.lights.fill[1];
             rim.color.set(theme.lights.rim[0]);
             rim.intensity = theme.lights.rim[1];
+            applyEdgeLook();
             edgeMatVisible.opacity = edgeOpacity; // conserve le réglage utilisateur
+            bgFade.set(theme.background);
             if (axisMat) axisMat.color.set(theme.axis);
+            for (const mat of ringMats) mat.color.set(theme.axis);
             highlightMat.color.set(theme.selection);
             hoverMat.color.set(theme.selection);
             if (bloomPass) bloomPass.strength = bgLuma() > 0.5 ? 0.4 : 0.85;
@@ -1571,6 +1643,13 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
             RECEDE = new THREE.Color(theme.recede);
             colorCache.clear();
             branchColorMap = assignBranchColors(graph, { avoidHex: theme.background, palette: theme.palette });
+            for (const lane of laneMats) lane.mat.color.set(colorOf(lane.branch));
+            for (const e of tipEntries) {
+                const hex = e.n.isTip && e.n.tipType ? (TIP_COLORS[e.n.tipType] ?? 0xff8c42) : colorOf(e.br.id);
+                e.css = '#' + hex.toString(16).padStart(6, '0');
+            }
+            for (const d of tlDivs) d.text = '';
+            cssCache.clear();
             for (const sm of shapeMeshes) {
                 const idxs = sm.userData.nodeIndex as number[];
                 for (let j = 0; j < idxs.length; j++) {
@@ -1591,9 +1670,10 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
         },
         setEdgeOpacity(v: number) {
             edgeOpacity = v;
+            const look = edgeLook();
             edgeMatVisible.opacity = v;
-            dashedMat.opacity = 0.7 * v;
-            if (simMat) simMat.opacity = 0.4 * v;
+            dashedMat.opacity = look.dashOpacity * v;
+            if (simMat) simMat.opacity = look.similarOpacity * v;
         },
         setNodeSize(v: number) {
             nodeScale = v;
@@ -1703,37 +1783,10 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
             setEffect(mode);
         },
         setDateFilter(from: number | null, to: number | null) {
-            // Filter nodes by date range
-            if (from === null && to === null) {
-                edgesVisible.count = ei;
-                edgesVisible.instanceMatrix.needsUpdate = true;
-                return;
-            }
-            let vi = 0;
-            for (let i = 0; i < solidEdges.length; i++) {
-                const e = solidEdges[i];
-                const s = nodeById.get(e.source);
-                const t = nodeById.get(e.target);
-                if (!s || !t) continue;
-                const sTime = Date.parse(s.date);
-                const tTime = Date.parse(t.date);
-                if (from !== null && (sTime < from || tTime < from)) continue;
-                if (to !== null && (sTime > to || tTime > to)) continue;
-                a.set(s.x, s.y, s.z);
-                b.set(t.x, t.y, t.z);
-                dir.subVectors(b, a);
-                const len = dir.length() || 0.001;
-                mid.addVectors(a, b).multiplyScalar(0.5);
-                q.setFromUnitVectors(up, dir.clone().normalize());
-                const w = edgeW(s) * (len > LONG_EDGE ? 0.55 : 1);
-                m.compose(mid, q, new THREE.Vector3(w, len, w));
-                edgesVisible.setMatrixAt(vi, m);
-                edgesVisible.setColorAt(vi, nodeColorOf(s));
-                vi++;
-            }
-            edgesVisible.count = vi;
-            edgesVisible.instanceMatrix.needsUpdate = true;
-            edgesVisible.instanceColor.needsUpdate = true;
+            // Se compose avec les filtres branches/auteurs via nodeVisible
+            dateMin = from;
+            dateMax = to;
+            applyEdgeFilter();
         },
         setTipsVisible(visible: boolean) {
             dashedGroup.visible = visible;

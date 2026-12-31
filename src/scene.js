@@ -12,7 +12,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { getTheme } from './themes.js';
+import { getTheme, edgeStyleOf, DEFAULT_THEME } from './themes.js';
 import { assignBranchColors } from './branch-colors.js';
 
 /**
@@ -26,6 +26,7 @@ export function renderGraph(container, graph, opts) {
     if (typeof opts === 'string') opts = { themeName: opts };
     opts = opts || {};
     const theme = getTheme(opts.themeName);
+    const edgeLook = edgeStyleOf(theme);
     const showTimeline = opts.timeline !== false;
     const onSelect = typeof opts.onSelect === 'function' ? opts.onSelect : null;
 
@@ -211,8 +212,10 @@ export function renderGraph(container, graph, opts) {
     };
     // Teinte d'arête = couleur de la branche du commit source, éteinte si
     // l'arête ne fait pas partie du chemin survolé.
+    const edgeTint = new THREE.Color(edgeLook.tint ?? 0xffffff);
     const edgeColorOf = s => {
         const c = tintOf(s.branch).clone();
+        if (edgeLook.tint && edgeLook.tintMix) c.lerp(edgeTint, edgeLook.tintMix);
         if (pathSet && !pathSet.has(s.id)) c.lerp(bgFade, 0.8);
         return c;
     };
@@ -235,20 +238,26 @@ export function renderGraph(container, graph, opts) {
     const mid = new THREE.Vector3();
     const q = new THREE.Quaternion();
     const m = new THREE.Matrix4();
-    const edgeGeo = whiteAttr(new THREE.CylinderGeometry(0.5, 0.5, 1, graph.nodes.length > 20000 ? 4 : 6, 1, true));
+    const edgeLodCap = graph.nodes.length > 20000 ? 4 : 8;
+    const edgeSegments = Math.max(3, Math.min(edgeLodCap, Math.round(edgeLook.segments || 6)));
+    const edgeGeo = whiteAttr(new THREE.CylinderGeometry(0.5, 0.5, 1, edgeSegments, 1, true));
     const edgeMatVisible = new THREE.MeshStandardMaterial({
-        roughness: 0.75,
-        metalness: 0.2,
+        roughness: edgeLook.roughness,
+        metalness: edgeLook.metalness,
+        emissive: edgeLook.emissive,
+        emissiveIntensity: edgeLook.emissiveIntensity,
         vertexColors: true,
         transparent: true,
         opacity: theme.edgeOpacity,
     });
     const edgeMatHidden = new THREE.MeshStandardMaterial({
-        roughness: 0.75,
-        metalness: 0.2,
+        roughness: edgeLook.roughness,
+        metalness: edgeLook.metalness,
+        emissive: edgeLook.emissive,
+        emissiveIntensity: edgeLook.emissiveIntensity,
         vertexColors: true,
         transparent: true,
-        opacity: 0.1,
+        opacity: edgeLook.hiddenOpacity,
     });
     const MAX_EDGE_INSTANCES = 120000;
     const solidEdges = graph.edges.filter(e => !e.dashed);
@@ -270,7 +279,7 @@ export function renderGraph(container, graph, opts) {
     }
     _edgeLens.sort((x, y) => x - y);
     const LONG_EDGE = (_edgeLens[_edgeLens.length >> 1] || 1) * 6;
-    const edgeWOf = len => (len > LONG_EDGE ? 0.55 : 1);
+    const edgeWOf = len => edgeLook.width * (len > LONG_EDGE ? edgeLook.longEdgeFactor : 1);
     let ei = 0;
     for (const e of solidEdges) {
         if (ei >= nEdges) break;
@@ -286,7 +295,7 @@ export function renderGraph(container, graph, opts) {
         const w = edgeWOf(len);
         m.compose(mid, q, new THREE.Vector3(w, len, w));
         edgesVisible.setMatrixAt(ei, m);
-        edgesVisible.setColorAt(ei, tintOf(s.branch));
+        edgesVisible.setColorAt(ei, edgeColorOf(s));
         ei++;
     }
     edgesVisible.count = ei;
@@ -299,11 +308,11 @@ export function renderGraph(container, graph, opts) {
     // ---- dashed edges (stash/empty-branch tips) ----
     const dashedGroup = new THREE.Group();
     const dashedMat = new THREE.LineDashedMaterial({
-        color: 0xff8c42,
-        dashSize: 4,
-        gapSize: 3,
+        color: edgeLook.dashColor,
+        dashSize: edgeLook.dashSize,
+        gapSize: edgeLook.gapSize,
         transparent: true,
-        opacity: 0.7,
+        opacity: edgeLook.dashOpacity,
     });
     let dashSeg = null;
     if (dashedEdges.length > 0) {
@@ -470,11 +479,11 @@ export function renderGraph(container, graph, opts) {
         const day = 86400000;
         // compressed visual scale -> real date (inverse of layout's t2v)
         const vts = graph.axis && graph.axis.vtimes, tss = graph.axis && graph.axis.times;
-        const vMax = vts && vts.length ? vts[vts.length - 1] : 0;
+        const vtMax = vts && vts.length ? vts[vts.length - 1] : 0;
         const v2t = v => {
-            if (!vts || !tss || !vMax) return tMin + spanMs * v;
+            if (!vts || !tss || !vtMax) return tMin + spanMs * v;
             if (v <= 0) return tss[0];
-            if (v >= vMax) return tss[tss.length - 1];
+            if (v >= vtMax) return tss[tss.length - 1];
             let lo = 0, hi = vts.length - 1;
             while (hi - lo > 1) {
                 const mid = (lo + hi) >> 1;
@@ -489,7 +498,7 @@ export function renderGraph(container, graph, opts) {
                 const byV = [...graph.nodes].filter(n => n.date).sort((p, r) => (horizontal ? p.x - r.x : p.y - r.y));
                 return (byV[Math.round(t * (byV.length - 1))]?.date || '').slice(0, 10);
             }
-            const d = new Date(vMax ? v2t(t * vMax) : tMin + spanMs * t);
+            const d = new Date(vtMax ? v2t(t * vtMax) : tMin + spanMs * t);
             return spanMs > 730 * day ? d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
                  : spanMs > 45 * day ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
                  : spanMs > 2 * day ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
@@ -971,6 +980,30 @@ export function renderGraph(container, graph, opts) {
     // Compaction initiale : tout visible (cartographie edgeSlotToSolid).
     for (let i = 0; i < ei; i++) edgeSlotToSolid[i] = i;
 
+    // Filtres utilisateur (tips/branches/dates) : états indépendants,
+    // composés dans un seul predicat — aucun n'écrase les autres.
+    let filterTips = true;
+    let filterBranches = null; // Set<string>|null
+    let filterDateMin = null, filterDateMax = null;
+    const filterDatePass = n => {
+        const t = Date.parse(n.date);
+        return !Number.isFinite(t) || ((!filterDateMin || t >= filterDateMin) && (!filterDateMax || t <= filterDateMax));
+    };
+    const filterNodePass = n =>
+        (filterTips || !n.isTip) &&
+        (!filterBranches || filterBranches.has(n.branch)) &&
+        filterDatePass(n);
+    const filterEdgePass = e => {
+        const s = nodeById.get(e.source);
+        const t = nodeById.get(e.target);
+        return !!s && !!t && filterNodePass(s) && filterNodePass(t);
+    };
+    function applyUserFilters() {
+        lastNodeFilter = filterNodePass;
+        recompact(filterNodePass, filterEdgePass);
+        dashedGroup.visible = filterTips;
+    }
+
     // Mode "flat" : déroule le graphe en plan 2D — en vues cylindriques x
     // devient l'arc (angle × rayon : les lanes s'alignent côte à côte),
     // ailleurs on écrase juste z. flatK 0→1 animé (~0,4 s, lerp par frame).
@@ -1148,12 +1181,13 @@ export function renderGraph(container, graph, opts) {
         camera,
         renderer,
         controls,
+        graph,
         nodes: nodesVisible,
         edges: edgesVisible,
         nodesHidden,
         edgesHidden,
         labelRenderer,
-        theme: opts.themeName || 'midnight',
+        theme: opts.themeName || DEFAULT_THEME,
         select,
         setAutoRotate(on) {
             controls.autoRotate = !!on;
@@ -1166,9 +1200,8 @@ export function renderGraph(container, graph, opts) {
          * @param {boolean} visible
          */
         setTipsVisible(visible) {
-            lastNodeFilter = n => visible || !n.isTip;
-            recompact(lastNodeFilter, () => true); // solid edges all stay (dashed are line segments)
-            dashedGroup.visible = visible;
+            filterTips = !!visible;
+            applyUserFilters();
         },
         /**
          * Filter branches by visibility. Nodes/edges of hidden branches are
@@ -1177,11 +1210,8 @@ export function renderGraph(container, graph, opts) {
          * @param {Set<string>|null} visibleBranchIds  null = show all
          */
         setBranchFilter(visibleBranchIds) {
-            lastNodeFilter = n => !visibleBranchIds || visibleBranchIds.has(n.branch);
-            recompact(lastNodeFilter, e => {
-                const s = nodeById.get(e.source);
-                return s && (!visibleBranchIds || visibleBranchIds.has(s.branch));
-            });
+            filterBranches = visibleBranchIds || null;
+            applyUserFilters();
         },
         /**
          * Filter nodes/edges by date range. Nodes outside [minDate, maxDate]
@@ -1190,16 +1220,9 @@ export function renderGraph(container, graph, opts) {
          * @param {number|null} maxDate  timestamp ms, or null
          */
         setDateFilter(minDate, maxDate) {
-            lastNodeFilter = n => {
-                const t = Date.parse(n.date);
-                return !Number.isFinite(t) || ((!minDate || t >= minDate) && (!maxDate || t <= maxDate));
-            };
-            recompact(lastNodeFilter, e => {
-                const s = nodeById.get(e.source);
-                if (!s) return false;
-                const t = Date.parse(s.date);
-                return !Number.isFinite(t) || ((!minDate || t >= minDate) && (!maxDate || t <= maxDate));
-            });
+            filterDateMin = minDate || null;
+            filterDateMax = maxDate || null;
+            applyUserFilters();
         },
         /**
          * Frame the graph with an animated camera flight.

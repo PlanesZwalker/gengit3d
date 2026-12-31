@@ -76,6 +76,7 @@ let replaySorted: any[] = []; // nœuds triés par _tk — dwell par commit
 let currentScene: any = null;
 let currentTheme: string = DEFAULT_THEME;
 let currentView: string = 'topological';
+let edgeOpacityExplicit = false;
 let branchVisibility = new Map<string, boolean>();
 let authorVisibility = new Map<string, boolean>();
 let authorList: Array<{ name: string; commits: number }> = [];
@@ -138,8 +139,10 @@ function postToHost(msg: any): boolean {
 // ── Theme ─────────────────────────────────────────────────────────────────────
 
 function applyChrome(name: string) {
-    const ui = getTheme(name).ui;
+    const theme = getTheme(name);
+    const ui = theme.ui;
     const r = document.documentElement.style;
+    r.colorScheme = theme.dark ? 'dark' : 'light';
     r.setProperty('--bg', ui.bg);
     r.setProperty('--panel', ui.panel);
     r.setProperty('--border', ui.border);
@@ -166,8 +169,20 @@ function setTheme(name: string, rerender: boolean = true) {
     // Mise à jour en place (couleurs/lumières) — jamais de rebuild de scène ici
     if (currentScene && currentScene.setTheme) {
         currentScene.setTheme(name);
+        if (!edgeOpacityExplicit && currentScene.setEdgeOpacity) {
+            const edgeSlider = document.getElementById('gengit3d-edge-opacity') as HTMLInputElement | null;
+            const edgeVal = document.getElementById('gengit3d-edge-opacity-val') as HTMLElement | null;
+            const opacity = getTheme(name).edgeOpacity;
+            if (edgeSlider) edgeSlider.value = String(Math.round(opacity * 100));
+            if (edgeVal && edgeSlider) edgeVal.textContent = edgeSlider.value + '%';
+            currentScene.setEdgeOpacity(opacity);
+        }
     } else if (rerender && currentGraph) {
         draw(currentGraph, null);
+    }
+    if (currentGraph) {
+        const legendSearch = document.getElementById('gengit3d-legend-search') as HTMLInputElement | null;
+        renderLegendList(currentGraph, legendSearch?.value || '');
     }
 }
 
@@ -386,16 +401,18 @@ function updateStatsForFilter() {
 // ── Branch legend ─────────────────────────────────────────────────────────────
 
 function buildLegend(graph: Graph) {
+    const previousBranches = branchVisibility;
+    const previousAuthors = authorVisibility;
     branchVisibility = new Map();
     const branches = [...graph.branches].sort((a, b) => b.commits - a.commits);
-    branches.forEach((b) => branchVisibility.set(b.id, true));
+    branches.forEach((b) => branchVisibility.set(b.id, previousBranches.get(b.id) !== false));
     // Auteurs (vue 'author') — comptage des commits par auteur
     const authorCount = new Map<string, number>();
     for (const n of graph.nodes) authorCount.set(n.author, (authorCount.get(n.author) || 0) + 1);
     authorList = [...authorCount.entries()]
         .map(([name, commits]) => ({ name, commits }))
         .sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name));
-    authorVisibility = new Map(authorList.map((a) => [a.name, true]));
+    authorVisibility = new Map(authorList.map((a) => [a.name, previousAuthors.get(a.name) !== false]));
     legendPage = 0;
     // Branche courante : lue sur le nœud HEAD (refs "HEAD -> dev")
     currentBranch = (graph.head ? nodeByIdMap.get(graph.head)?.branchName : null) || '';
@@ -768,10 +785,12 @@ function initUI() {
     const edgeVal = document.getElementById('gengit3d-edge-opacity-val') as HTMLElement | null;
     if (edgeSlider) {
         const cfgOpacity = window.__GENGIT3D_CONFIG__?.edgeOpacity;
-        const initial = typeof cfgOpacity === 'number' ? cfgOpacity : getTheme(currentTheme).edgeOpacity;
+        edgeOpacityExplicit = typeof cfgOpacity === 'number';
+        const initial = edgeOpacityExplicit ? cfgOpacity : getTheme(currentTheme).edgeOpacity;
         edgeSlider.value = String(Math.round(initial * 100));
         if (edgeVal) edgeVal.textContent = edgeSlider.value + '%';
         edgeSlider.addEventListener('input', () => {
+            edgeOpacityExplicit = true;
             if (edgeVal) edgeVal.textContent = edgeSlider.value + '%';
             if (currentScene && currentScene.setEdgeOpacity) {
                 currentScene.setEdgeOpacity(Number(edgeSlider.value) / 100);
