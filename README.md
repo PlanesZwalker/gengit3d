@@ -12,6 +12,20 @@ Runs two ways: as a **standalone web viewer** (CLI + local server) and as a
 **VS Code extension**. The only runtime dependency is `three`, vendored locally —
 no CDN, no internet connection required.
 
+<p align="center">
+  <img src="docs/shots/hero-movie.gif" alt="GenGit3D — interactive 3D git graph, orbital loop" width="100%" />
+</p>
+
+| **Topological 3D (neon theme)** | **Commit details + colorized diff** |
+| :---: | :---: |
+| <img src="docs/shots/view-topological.png" alt="Topological 3D view, neon theme" width="420"/> | <img src="docs/shots/diff-inspector.png" alt="Commit detail panel with colorized diff" width="420"/> |
+| **Real-branch lanes (daylight theme)** | **Light themes, same depth** |
+| <img src="docs/shots/view-branches-light.png" alt="Real-branches lanes, daylight theme" width="420"/> | <img src="docs/shots/view-topological-light.png" alt="Topological 3D view, daylight theme" width="420"/> |
+
+*All captures are generated from a synthetic demo repository — regenerate them
+after any UI change with `npm run shots:readme` (requires a system Chrome/Edge
+and `ffmpeg` on PATH for the GIF).*
+
 ## Install
 
 ### Standalone (CLI + web server)
@@ -59,7 +73,7 @@ Development Host).
 ```jsonc
 {
   "gengit3d.defaultView": "topological",    // layout opened by default
-  "gengit3d.defaultTheme": "neon",          // colour theme
+  "gengit3d.defaultTheme": "daylight",      // colour theme
   "gengit3d.maxCommits": 5000,              // commit limit
   "gengit3d.autoRotate": false,             // auto-rotate the scene
   "gengit3d.edgeOpacity": null,             // 0.05–1, null = theme default
@@ -91,7 +105,7 @@ The standalone page and the VS Code webview share most toolbar controls:
 
 | Control | What it does | Where |
 |---------|--------------|-------|
-| `theme` | Colour theme (14 themes — dark + light) | both |
+| `theme` | Colour theme (18 themes — dark + light) | both |
 | `view` | 3D layout (6 modes — see below) | both |
 | `colors` | Node colouring: `branch` palette, `author` hash hue, `age` (blue = old → orange = recent) | VS Code |
 | `branch` / `author` selects | Isolate a single branch (or author, in `author` view) | VS Code |
@@ -162,7 +176,7 @@ GenGit3D/
   src/gitlog.js         git log parser -> graph JSON (+ numstat churn, stash tips)
   src/layout3d.js       deterministic 3D layout dispatcher (6 views)
   src/scene.js          three.js scene (nodes/edges/OrbitControls/raycast/tooltip/tip labels)
-  src/themes.js         14 light+dark themes (scene + HTML chrome)
+  src/themes.js         18 light+dark themes (scene + HTML chrome)
   src/branch-colors.js  OKLab farthest-point color assignment
   src/similar-commits.js  similar-commit edge detection (cherry-picks, same subject)
   src/extension.ts      VS Code extension host (commands, webview panel, git calls)
@@ -250,14 +264,16 @@ curl "http://localhost:8083/api/commit?repo=/repo&hash=<sha>&maxPatch=2000"
 
 ## Themes (light + dark)
 
-Fourteen themes in `src/themes.js` (`theme` selector in the toolbar; the
-standalone page persists the choice in `localStorage`). Each theme controls
+Eighteen themes in `src/themes.js` (`theme` selector in the toolbar; the
+standalone page persists the choice in `localStorage`). The default theme is
+`daylight` (light). Each theme controls
 **both** the three.js scene (background, fog, palette, lights, long-tail
-recede) **and** the HTML chrome (CSS variables).
+recede, edge width/material/tint/dash treatment) **and** the HTML chrome
+(CSS variables).
 
 | Key | Type | Background |
 |-----|------|------------|
-| `neon` | dark | `#06060a` (default) |
+| `neon` | dark | `#06060a` |
 | `midnight` | dark | `#0b0b10` |
 | `slate` | dark | `#141a24` |
 | `tokyo` | dark | `#1a1b26` |
@@ -268,9 +284,13 @@ recede) **and** the HTML chrome (CSS variables).
 | `ocean` | dark | `#0b1622` |
 | `matrix` | dark | `#020a02` |
 | `mono` | dark | `#101014` |
-| `daylight` | light | `#eef2f8` |
+| `daylight` | light | `#eef2f8` (default) |
 | `paper` | light | `#f6f1e7` |
 | `solarized` | light | `#fdf6e3` |
+| `frost` | light | `#f1f7fb` |
+| `blush` | light | `#fbeef2` |
+| `mint` | light | `#eff8f1` |
+| `lavender` | light | `#f4f1fb` |
 
 **Readability rule** — on a **light** background, two traps make the graph
 unreadable; both are handled in `themes.js`:

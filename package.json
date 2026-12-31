@@ -143,9 +143,13 @@
             "mono",
             "daylight",
             "paper",
-            "solarized"
+            "solarized",
+            "frost",
+            "blush",
+            "mint",
+            "lavender"
           ],
-          "default": "neon",
+          "default": "daylight",
           "description": "Default colour theme"
         },
         "gengit3d.maxCommits": {
@@ -196,6 +200,7 @@
     "build:webview": "esbuild src/webview.ts --bundle --platform=browser --outfile=dist/webview.js --format=iife --minify",
     "build": "npm run build:ext && npm run build:webview",
     "test": "vitest run",
+    "shots:readme": "node scripts/shots-readme.mjs",
     "watch:ext": "esbuild src/extension.ts --bundle --platform=node --external:vscode --outfile=dist/extension.js --format=cjs --watch",
     "watch:webview": "esbuild src/webview.ts --bundle --platform=browser --outfile=dist/webview.js --format=iife --watch",
     "package": "vsce package",
@@ -208,6 +213,7 @@
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
     "esbuild": "^0.20.0",
+    "puppeteer-core": "^26.3.0",
     "sharp": "^0.35.5",
     "vitest": "^1.6.1",
     "vsce": "^2.15.0"
