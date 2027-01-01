@@ -363,7 +363,7 @@
             const isStash = /^stash@\{\d+\}$/.test(b.name);
             const isEmpty = b.reach > 0 && b.commits <= 1;
             const tipBadge = isStash ? '<span class="tip-badge stash">stash</span>' : (isEmpty ? '<span class="tip-badge empty">empty</span>' : '');
-            return `<div class="item${visible ? '' : ' hidden-branch'}" data-branch="${b.id}">` +
+            return `<div class="item${visible ? '' : ' hidden-branch'}" data-branch="${esc(b.id)}">` +
                 `<input type="checkbox" ${visible ? 'checked' : ''} />` +
                 `<span class="swatch" style="background:${colorHex}"></span>` +
                 `<span class="name" title="${esc(b.name)}">${esc(b.name)}</span>` +
@@ -390,7 +390,7 @@
 
     function toggleBranch(branchId, visible) {
         branchVisibility.set(branchId, visible);
-        const el = legendList.querySelector(`.item[data-branch="${branchId}"]`);
+        const el = legendList.querySelector(`.item[data-branch="${CSS.escape(branchId)}"]`);
         if (el) el.classList.toggle('hidden-branch', !visible);
         updateBranchFilter();
     }
