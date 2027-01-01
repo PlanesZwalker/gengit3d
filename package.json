@@ -2,7 +2,7 @@
   "name": "gengit3d",
   "displayName": "GenGit3D",
   "description": "3D git commit graph visualizer — parse git log into an interactive 3D scene (like GitGraph, but volumetric).",
-  "version": "0.1.0",
+  "version": "0.3.1",
   "publisher": "planeszwalker",
   "license": "MIT",
   "repository": {
