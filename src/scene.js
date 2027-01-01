@@ -14,6 +14,7 @@ import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { getTheme, edgeStyleOf, DEFAULT_THEME } from './themes.js';
 import { assignBranchColors } from './branch-colors.js';
+import { nodeSpacing, fitRadius } from './layout3d.js';
 
 /**
  * Build and render the graph into a container element.
@@ -374,9 +375,13 @@ export function renderGraph(container, graph, opts) {
     const pos = new THREE.Vector3();
     const scl = new THREE.Vector3();
     const idq = new THREE.Quaternion();
+    // each node's radius is fitted to its local neighbour spacing: plump in
+    // sparse regions, shrunk only where bursts pack commits tightly (otherwise
+    // fixed-size spheres sink into each other)
+    const spacing = nodeSpacing(graph);
     const baseRadius = n => {
-        if (n.isTip) return 3.5; // synthetic tips are slightly larger
-        return 2.2 + Math.min(childCount.get(n.id) || 0, 6) * 0.5;
+        const nominal = n.isTip ? 3.5 : 2.2 + Math.min(childCount.get(n.id) || 0, 6) * 0.5;
+        return fitRadius(nominal, spacing.get(n.id));
     };
     // slot↔node maps: filters compact visible instances, so a raycast slot is
     // NOT the node index — keep the mapping fresh in every filter function

@@ -22,6 +22,7 @@ import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { ConvolutionShader } from 'three/examples/jsm/shaders/ConvolutionShader.js';
 import { getTheme, edgeStyleOf } from './themes.js';
 import { assignBranchColors } from './branch-colors.js';
+import { nodeSpacing, fitRadius } from './layout3d.js';
 
 /**
  * Build and render the graph into a container element.
@@ -542,6 +543,18 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
         empty: () => new THREE.TorusGeometry(1.5, 0.55, 8, 18),
     };
     // Halo de la même forme que le nœud (×factor) — hover et sélection.
+    // each node's radius is fitted to its local neighbour spacing: plump in
+    // sparse regions, shrunk only where bursts pack commits tightly (otherwise
+    // fixed-size shapes sink into each other). Applied per-instance in the
+    // matrix — the geometries themselves stay nominal.
+    const SHAPE_RAD: Record<string, number> = {
+        normal: 1.6, merge: 2.1, root: 2.4, uncommitted: 1.8, stash: 1.9, empty: 2.0,
+    };
+    const nspacing = nodeSpacing(graph);
+    const fitScaleOf = (n: any) => {
+        const nom = SHAPE_RAD[nodeShapeOf(n)] ?? 1.8;
+        return fitRadius(nom, nspacing.get(n.id)) / nom;
+    };
     const haloGeoFor = (n: any, factor: number) => {
         const g = SHAPE_GEO[nodeShapeOf(n)]();
         g.scale(factor, factor, factor);
@@ -571,7 +584,12 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(idxs.length * 3), 3);
         for (let j = 0; j < idxs.length; j++) {
             const n = graph.nodes[idxs[j]];
-            m4.makeTranslation(n.x, n.y, n.z);
+            const f = fitScaleOf(n);
+            m4.compose(
+                new THREE.Vector3(n.x, n.y, n.z),
+                new THREE.Quaternion(),
+                new THREE.Vector3(f, f, f),
+            );
             mesh.setMatrixAt(j, m4);
             col.copy(nodeColorOf(n));
             mesh.setColorAt(j, col);
@@ -1284,7 +1302,7 @@ export function renderGraph(container: HTMLElement, graph: any, opts: any) {
             for (let j = 0; j < idxs.length; j++) {
                 const n = graph.nodes[idxs[j]];
                 const rv = replayK(n);
-                const s = nodeVisible(n) && summaryPass(n) ? nodeScale * rv * churnScale(n) : 0;
+                const s = nodeVisible(n) && summaryPass(n) ? nodeScale * rv * churnScale(n) * fitScaleOf(n) : 0;
                 m4.compose(NV.set(n.x, n.y, n.z), IDQ, SCL.set(s, s, s));
                 sm.setMatrixAt(j, m4);
             }

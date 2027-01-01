@@ -417,3 +417,44 @@ export function relax(graph, { iterations = 20, repel = 0.6 } = {}) {
     }
     return graph;
 }
+
+/**
+ * Shortest parent/child distance per node in the laid-out graph.
+ *
+ * Node meshes have a nominal size but commit spacing is not uniform: bursts
+ * of activity compress nodes arbitrarily close on the time axis, so
+ * fixed-size spheres sink into each other. Renderers use this map to fit each
+ * node's radius to its local spacing — plump in sparse regions, shrunk only
+ * where commits are tightly packed.
+ *
+ * @param {object} graph  positioned graph (nodes carry x/y/z)
+ * @returns {Map<string, number>} node id → distance to its closest neighbour
+ */
+export function nodeSpacing(graph) {
+    const byId = new Map((graph.nodes || []).map((n) => [n.id, n]));
+    const min = new Map();
+    const bump = (id, d) => { if (!min.has(id) || d < min.get(id)) min.set(id, d); };
+    for (const e of graph.edges || []) {
+        const a = byId.get(e.source);
+        const b = byId.get(e.target);
+        if (!a || !b) continue;
+        const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+        if (d > 0) { bump(a.id, d); bump(b.id, d); }
+    }
+    return min;
+}
+
+/**
+ * Fit one node's radius to its local spacing: never larger than its nominal
+ * radius, never smaller than 30% of it (stays visible/clickable), targeting a
+ * visible gap between neighbours — two fitted spheres at distance d occupy at
+ * most ~76% of d.
+ *
+ * @param {number} nominal       the node's unscaled radius
+ * @param {number|undefined} gap spacing entry from nodeSpacing() (undefined = isolated)
+ * @returns {number} fitted radius
+ */
+export function fitRadius(nominal, gap) {
+    if (!gap) return nominal;
+    return Math.min(nominal, Math.max(nominal * 0.3, gap * 0.38));
+}
