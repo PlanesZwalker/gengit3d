@@ -362,19 +362,33 @@ function layoutRealBranches(graph, { height = 300, radiusMajor = 100, radiusMino
 export function layoutGraphForView(graph, view = 'topological', opts = {}) {
     switch (view) {
         case 'chronological':
-            return layoutChronological(graph, opts);
+            layoutChronological(graph, opts);
+            break;
         case 'author':
-            return layoutAuthor(graph, opts);
+            layoutAuthor(graph, opts);
+            break;
         case 'radial':
-            return layoutRadial(graph, opts);
+            layoutRadial(graph, opts);
+            break;
         case 'queue':
-            return layoutQueue(graph, opts);
+            layoutQueue(graph, opts);
+            break;
         case 'real-branches':
-            return layoutRealBranches(graph, opts);
+            layoutRealBranches(graph, opts);
+            break;
         case 'topological':
         default:
-            return layoutGraph(graph, opts);
+            layoutGraph(graph, opts);
+            break;
     }
+    // spread time-compressed bursts so commits can't stack inside each other,
+    // then renormalise the axis so dense repos keep their proportions instead
+    // of growing an ever-longer tube; chronological's time axis is horizontal
+    const tAxis = view === 'chronological' ? 'x' : 'y';
+    const span = axisSpan(graph, tAxis);
+    enforceEdgeGap(graph, tAxis, opts.minGap ?? 6);
+    rescaleAxis(graph, tAxis, span);
+    return graph;
 }
 
 /**
@@ -419,41 +433,123 @@ export function relax(graph, { iterations = 20, repel = 0.6 } = {}) {
 }
 
 /**
- * Shortest parent/child distance per node in the laid-out graph.
+ * Distance to the closest node per node in the laid-out graph.
  *
- * Node meshes have a nominal size but commit spacing is not uniform: bursts
- * of activity compress nodes arbitrarily close on the time axis, so
- * fixed-size spheres sink into each other. Renderers use this map to fit each
- * node's radius to its local spacing — plump in sparse regions, shrunk only
- * where commits are tightly packed.
+ * Node meshes have a nominal size but the layout packs commits unevenly:
+ * activity bursts compress nodes on the time axis, and braiding lanes put
+ * unrelated commits side by side. Edge-only spacing misses the second case —
+ * two nodes can touch without sharing an edge — so this measures the nearest
+ * neighbour over ALL nodes (uniform spatial grid, O(n) average).
+ *
+ * Distances beyond RADIUS_FIT_HORIZON are irrelevant: the node is already far
+ * enough from everything to keep its nominal radius (see fitRadius).
  *
  * @param {object} graph  positioned graph (nodes carry x/y/z)
  * @returns {Map<string, number>} node id → distance to its closest neighbour
  */
+export const RADIUS_FIT_HORIZON = 15;
+
 export function nodeSpacing(graph) {
-    const byId = new Map((graph.nodes || []).map((n) => [n.id, n]));
+    const nodes = graph.nodes || [];
     const min = new Map();
+    const H = RADIUS_FIT_HORIZON;
+    const CELL = H;
+    const grid = new Map();
+    const key = (x, y, z) =>
+        Math.floor(x / CELL) + ',' + Math.floor(y / CELL) + ',' + Math.floor(z / CELL);
+    for (const n of nodes) {
+        const k = key(n.x, n.y, n.z);
+        let cell = grid.get(k);
+        if (!cell) grid.set(k, (cell = []));
+        cell.push(n);
+    }
     const bump = (id, d) => { if (!min.has(id) || d < min.get(id)) min.set(id, d); };
-    for (const e of graph.edges || []) {
-        const a = byId.get(e.source);
-        const b = byId.get(e.target);
-        if (!a || !b) continue;
-        const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-        if (d > 0) { bump(a.id, d); bump(b.id, d); }
+    for (const n of nodes) {
+        const cx = Math.floor(n.x / CELL),
+            cy = Math.floor(n.y / CELL),
+            cz = Math.floor(n.z / CELL);
+        let best = Infinity;
+        for (let dx = -1; dx <= 1; dx++)
+            for (let dy = -1; dy <= 1; dy++)
+                for (let dz = -1; dz <= 1; dz++) {
+                    const cell = grid.get((cx + dx) + ',' + (cy + dy) + ',' + (cz + dz));
+                    if (!cell) continue;
+                    for (const m of cell) {
+                        if (m === n) continue;
+                        const d = Math.hypot(n.x - m.x, n.y - m.y, n.z - m.z);
+                        if (d > 0 && d < best) best = d;
+                    }
+                }
+        // with CELL = horizon, the 27-cell neighbourhood covers every node
+        // closer than H; anything not found there is "far" by definition
+        if (best < Infinity) bump(n.id, best);
     }
     return min;
 }
 
 /**
- * Fit one node's radius to its local spacing: never larger than its nominal
- * radius, never smaller than 30% of it (stays visible/clickable), targeting a
- * visible gap between neighbours — two fitted spheres at distance d occupy at
- * most ~76% of d.
+ * Enforce a minimum parent→child separation along the time axis.
  *
- * @param {number} nominal       the node's unscaled radius
- * @param {number|undefined} gap spacing entry from nodeSpacing() (undefined = isolated)
- * @returns {number} fitted radius
+ * Time-proportional layout compresses bursts of activity into near-zero
+ * spacing: commits written minutes apart end up stacked inside each other,
+ * and no amount of sphere shrinking can fix that (a radius fitted to a
+ * 1-unit gap is invisible). The fix has to be positional: walk the timeline
+ * once in ascending order and push each commit forward until it clears every
+ * parent by minGap. A single pass suffices — positions only ever increase
+ * along the time axis, so a node's ancestors are final by the time it is
+ * processed. The timeline stays monotonic; sparse regions are untouched.
+ *
+ * @param {object} graph   positioned graph
+ * @param {string} [axis]  the time direction in this view ('y' or 'x')
+ * @param {number} [minGap=4.5]  minimum parent→child separation, in scene units
  */
+export function enforceEdgeGap(graph, axis = 'y', minGap = 4.5) {
+    const byId = new Map((graph.nodes || []).map((n) => [n.id, n]));
+    const order = [...(graph.nodes || [])].sort((a, b) => a[axis] - b[axis]);
+    for (const n of order) {
+        if (n.isTip) continue; // decorative duplicates — nudged aside already
+        for (const pid of n.parents || []) {
+            const p = byId.get(pid);
+            if (!p || p.isTip) continue;
+            const need = p[axis] + minGap - n[axis];
+            if (need > 0) n[axis] += need;
+        }
+    }
+    return graph;
+}
+
+/**
+ * Re-normalise positions along the time axis to the span the layout originally
+ * produced, after enforceEdgeGap has stretched bursts apart. The stretch ratio
+ * compresses everything uniformly — monotonicity and relative order survive —
+ * so bursts borrow room from silence gaps (which the time compression had
+ * already squeezed). Dense repos converge to an even division of the available
+ * extent instead of an ever-growing tube; sparse repos barely change. Any
+ * residual tightness is handled by fitRadius shrinking nodes, never overlap.
+ *
+ * @param {object} graph   positioned graph
+ * @param {string} axis    'y' or 'x'
+ * @param {number} targetSpan  the axis span to restore (measured pre-enforcement)
+ */
+export function rescaleAxis(graph, axis, targetSpan) {
+    const nodes = graph.nodes || [];
+    if (!nodes.length || !(targetSpan > 0)) return graph;
+    let lo = Infinity, hi = -Infinity;
+    for (const n of nodes) { if (n[axis] < lo) lo = n[axis]; if (n[axis] > hi) hi = n[axis]; }
+    const span = hi - lo;
+    if (!(span > targetSpan)) return graph; // only compress, never stretch
+    const k = targetSpan / span;
+    for (const n of nodes) n[axis] = lo + (n[axis] - lo) * k;
+    return graph;
+}
+
+/** Measure the span of positions along an axis (helper for rescaleAxis). */
+export function axisSpan(graph, axis) {
+    let lo = Infinity, hi = -Infinity;
+    for (const n of graph.nodes || []) { if (n[axis] < lo) lo = n[axis]; if (n[axis] > hi) hi = n[axis]; }
+    return hi - lo;
+}
+
 export function fitRadius(nominal, gap) {
     if (!gap) return nominal;
     return Math.min(nominal, Math.max(nominal * 0.3, gap * 0.38));
